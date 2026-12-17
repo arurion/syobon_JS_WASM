@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string>
+#include <time.h>
 
 using namespace std;
 
@@ -40,8 +41,23 @@ int js_key_0 = 0;
 
 // --- JSに音声再生を指示するためのフラグ ---
 int js_play_bgm_id = -1;
-int js_play_se_id = -1;
 int js_stop_bgm_flag = 0;
+// 同一フレームで複数のSEが鳴っても取りこぼさないためのキュー
+#define JS_SE_QUEUE_MAX 64
+int js_se_queue[JS_SE_QUEUE_MAX];
+int js_se_queue_head = 0, js_se_queue_tail = 0;
+int js_stop_se_queue[JS_SE_QUEUE_MAX];
+int js_stop_se_queue_head = 0, js_stop_se_queue_tail = 0;
+void js_queue_se(int id) {
+    int next = (js_se_queue_tail + 1) % JS_SE_QUEUE_MAX;
+    if (next != js_se_queue_head) { js_se_queue[js_se_queue_tail] = id; js_se_queue_tail = next; }
+}
+void js_queue_stop_se(int id) {
+    int next = (js_stop_se_queue_tail + 1) % JS_SE_QUEUE_MAX;
+    if (next != js_stop_se_queue_head) { js_stop_se_queue[js_stop_se_queue_tail] = id; js_stop_se_queue_tail = next; }
+}
+// CheckSoundMem近似: 再生開始からの残りフレーム数（30fps換算、実ファイル長より）
+int js_se_remaining[151];
 
 // WaitKey() は使わないので空でOK
 int WaitKey() {
@@ -318,7 +334,7 @@ void setup_image_sizes() {
     anx[105]=3000;any[105]=3000; anx[110]=3000;any[110]=3000; 
     anx[150]=3600;any[150]=5000; anx[151]=3700;any[151]=4700;
     anx[152]=4900;any[152]=5900; anx[155]=3000;any[155]=3600;
-    anx[200]=3000;any[200]=3000;
+    // anx[200]は配列範囲外（anx[160]）のため削除
 
     for (int i = 0; i < 41; i++) { ne[i] = 3000; nf[i] = 3000; }
     ne[0]=15000;nf[0]=9000; ne[1]=6500;nf[1]=2900; ne[2]=7000;nf[2]=4000;
@@ -329,6 +345,7 @@ void setup_image_sizes() {
 // ブラウザ起動時に1回だけ呼ばれる初期化
 EMSCRIPTEN_KEEPALIVE
 void init_game() {
+    srand((unsigned int)time(NULL));
     main = 100;
     maintm = 0;
     nokori = 2;
@@ -342,6 +359,7 @@ void init_game() {
 // ブラウザ（JS）の requestAnimationFrame から毎フレーム（1/60秒ごと）呼ばれる
 EMSCRIPTEN_KEEPALIVE
 void update_frame() {
+    for (int i = 0; i < 151; i++) if (js_se_remaining[i] > 0) js_se_remaining[i]--;
     // メッセージ待機中は Mainprogram の更新を止める
     if (tmsgtype == 2) {
         // JS側から渡された「何かのキーが押された瞬間」のフラグを使用
@@ -2548,17 +2566,21 @@ sracttype[20]=1;sron[20]=1;
 // 音声再生のダミー関数群 (C++コード内でエラーを出さないため)
 void StopSoundMem(int sound_id) {
     if (sound_id == oto[0]) js_stop_bgm_flag = 1;
+    else { js_queue_stop_se(sound_id); if (sound_id >= 0 && sound_id < 151) js_se_remaining[sound_id] = 0; }
 }
 void PlaySoundMem(int sound_id, int play_type) {
     // DxLib本来の定数を使って、ループ再生（BGM）かそれ以外（SE）かを判定する
     if (play_type == DX_PLAYTYPE_LOOP) {
         js_play_bgm_id = sound_id;
     } else {
-        js_play_se_id = sound_id;
+        js_queue_se(sound_id);
     }
 }
 int CheckSoundMem(int sound_id) {
-    return 0; // 常に再生されていないと返す
+    // 原作はDxLibが再生中かどうかを返す。JS側の再生状態をC++から直接見られないため、
+    // 再生開始時に実ファイル長（30fps換算）を残り時間として近似する。
+    if (sound_id < 0 || sound_id >= 151) return 0;
+    return js_se_remaining[sound_id] > 0 ? 1 : 0;
 }
 
 //スリープ系（不要）
@@ -2567,8 +2589,9 @@ int CheckSoundMem(int sound_id) {
 
 //乱数作成（標準ライブラリのrandに変更）
 /*static*/ int rand(int Rand){
-    if (Rand == 0) return 0;
-    return ::rand() % Rand; 
+    // 原作はDxLibのGetRand(Rand)で、0〜Rand（上限含む）を返す
+    if (Rand <= 0) return 0;
+    return ::rand() % (Rand + 1);
 }
 
 //終了
@@ -2596,7 +2619,10 @@ void setfont(int a){}
 
 //音楽再生（JSへのフラグ渡しに置き換え）
 void ot(int x){
-    js_play_se_id = x;
+    js_queue_se(x);
+    // CheckSoundMemで参照されるのは oto[10]=kirra(0.86秒) と oto[18]=tekifire(1.59秒)
+    if (x == 10) js_se_remaining[x] = 26;
+    if (x == 18) js_se_remaining[x] = 48;
 }
 
 
@@ -3689,7 +3715,18 @@ extern "C" {
 
     // 音声指示
     EMSCRIPTEN_KEEPALIVE int get_play_bgm() { int id = js_play_bgm_id; js_play_bgm_id = -1; return id; }
-    EMSCRIPTEN_KEEPALIVE int get_play_se() { int id = js_play_se_id; js_play_se_id = -1; return id; }
+    EMSCRIPTEN_KEEPALIVE int get_play_se() {
+        if (js_se_queue_head == js_se_queue_tail) return -1;
+        int id = js_se_queue[js_se_queue_head];
+        js_se_queue_head = (js_se_queue_head + 1) % JS_SE_QUEUE_MAX;
+        return id;
+    }
+    EMSCRIPTEN_KEEPALIVE int get_stop_se() {
+        if (js_stop_se_queue_head == js_stop_se_queue_tail) return -1;
+        int id = js_stop_se_queue[js_stop_se_queue_head];
+        js_stop_se_queue_head = (js_stop_se_queue_head + 1) % JS_SE_QUEUE_MAX;
+        return id;
+    }
     EMSCRIPTEN_KEEPALIVE int get_stop_bgm() { int flag = js_stop_bgm_flag; js_stop_bgm_flag = 0; return flag; }
 
     // スタッフロール等に使用する変数
