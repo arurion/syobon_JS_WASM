@@ -21,7 +21,7 @@ target_link_options(game PRIVATE
     "-O3"
     "-sWASM=1"
     "-sEXPORTED_FUNCTIONS=['_malloc','_free']"
-    "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap']"
+    "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','HEAP32']"
     "-sALLOW_MEMORY_GROWTH=1"
     "--no-entry"
 )
