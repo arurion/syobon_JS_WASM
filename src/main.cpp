@@ -56,8 +56,6 @@ void js_queue_stop_se(int id) {
     int next = (js_stop_se_queue_tail + 1) % JS_SE_QUEUE_MAX;
     if (next != js_stop_se_queue_head) { js_stop_se_queue[js_stop_se_queue_tail] = id; js_stop_se_queue_tail = next; }
 }
-// CheckSoundMem近似: 再生開始からの残りフレーム数（30fps換算、実ファイル長より）
-int js_se_remaining[151];
 
 // WaitKey() は使わないので空でOK
 int WaitKey() {
@@ -360,7 +358,6 @@ void init_game() {
 // ブラウザ（JS）の requestAnimationFrame から毎フレーム（1/60秒ごと）呼ばれる
 EMSCRIPTEN_KEEPALIVE
 void update_frame() {
-    for (int i = 0; i < 151; i++) if (js_se_remaining[i] > 0) js_se_remaining[i]--;
     // メッセージ待機中は Mainprogram の更新を止める
     if (tmsgtype == 2) {
         // JS側から渡された「何かのキーが押された瞬間」のフラグを使用
@@ -2567,7 +2564,7 @@ sracttype[20]=1;sron[20]=1;
 // 音声再生のダミー関数群 (C++コード内でエラーを出さないため)
 void StopSoundMem(int sound_id) {
     if (sound_id == oto[0]) js_stop_bgm_flag = 1;
-    else { js_queue_stop_se(sound_id); if (sound_id >= 0 && sound_id < 151) js_se_remaining[sound_id] = 0; }
+    else js_queue_stop_se(sound_id);
 }
 void PlaySoundMem(int sound_id, int play_type) {
     // DxLib本来の定数を使って、ループ再生（BGM）かそれ以外（SE）かを判定する
@@ -2578,10 +2575,8 @@ void PlaySoundMem(int sound_id, int play_type) {
     }
 }
 int CheckSoundMem(int sound_id) {
-    // 原作はDxLibが再生中かどうかを返す。JS側の再生状態をC++から直接見られないため、
-    // 再生開始時に実ファイル長（30fps換算）を残り時間として近似する。
-    if (sound_id < 0 || sound_id >= 151) return 0;
-    return js_se_remaining[sound_id] > 0 ? 1 : 0;
+    // DxLib CheckSoundMem: 再生中なら1。JS側のAudio再生状態を直接参照する。
+    return EM_ASM_INT({ return (typeof window !== 'undefined' && window.__syobonSePlaying && window.__syobonSePlaying($0)) ? 1 : 0; }, sound_id);
 }
 
 //スリープ系（不要）
@@ -2653,9 +2648,6 @@ void setfont(int a){}
 //音楽再生（JSへのフラグ渡しに置き換え）
 void ot(int x){
     js_queue_se(x);
-    // CheckSoundMemで参照されるのは oto[10]=kirra(0.86秒) と oto[18]=tekifire(1.59秒)
-    if (x == 10) js_se_remaining[x] = 26;
-    if (x == 18) js_se_remaining[x] = 48;
 }
 
 
