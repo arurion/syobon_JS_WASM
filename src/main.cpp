@@ -319,7 +319,7 @@ void set_key_state(int any_key, int left, int right, int up, int down, int z, in
 
 // 画像のサイズ（loadg.cpp で設定されていたもの）を初期化する
 void setup_image_sizes() {
-    for (int i = 0; i < 160; i++) { anx[i] = 3000; any[i] = 3000; }
+    for (int i = 0; i < 160; i++) { anx[i] = 0; any[i] = 0; } // 未定義グラフィックはGetGraphSize失敗で0のまま
     anx[0]=3000; any[0]=3000; anx[1]=3000; any[1]=4300; anx[2]=3000; any[2]=3000;
     anx[3]=3000; any[3]=4400; anx[4]=3300; any[4]=3500; anx[5]=3700; any[5]=5500;
     anx[6]=3600; any[6]=5000; anx[7]=3200; any[7]=3200; anx[8]=3700; any[8]=4700;
@@ -329,12 +329,11 @@ void setup_image_sizes() {
     anx[80]=7000;any[80]=4000; anx[81]=7000;any[81]=4000; 
     anx[82]=3000;any[82]=3000; anx[83]=4900;any[83]=4800;
     anx[84]=3000;any[84]=3000; anx[85]=2500;any[85]=30000;
-    anx[86]=4900;any[86]=5900; anx[87]=1800;any[87]=1800;
+    anx[86]=4900;any[86]=5900;
     anx[90]=6400;any[90]=6300;
     anx[100]=3000;any[100]=3000; anx[101]=3000;any[101]=3000; anx[102]=3000;any[102]=3000;
     anx[105]=3000;any[105]=3000; anx[110]=3000;any[110]=3000; 
-    anx[150]=3600;any[150]=5000; anx[151]=3700;any[151]=4700;
-    anx[152]=4900;any[152]=5900; anx[155]=3000;any[155]=3600;
+    anx[130]=7000;any[130]=4000;
     // anx[200]は配列範囲外（anx[160]）のため削除
 
     for (int i = 0; i < 41; i++) { ne[i] = 3000; nf[i] = 3000; }
@@ -346,7 +345,7 @@ void setup_image_sizes() {
 // ブラウザ起動時に1回だけ呼ばれる初期化
 EMSCRIPTEN_KEEPALIVE
 void init_game() {
-    srandMT((unsigned int)time(NULL));
+    srandMT((unsigned int)(emscripten_get_now())); // DxLib初期化時はsrandMT(GetNowCount())
     main = 100;
     maintm = 0;
     nokori = 2;
@@ -2591,7 +2590,7 @@ int CheckSoundMem(int sound_id) {
 //乱数作成（DxLib GetRand再現）
 // MT19937、srandMT方式の初期化（69069 LCGの上位16bitを2回分、直後に1回twist）、
 // 値は剰余ではなく (乱数32bit * (Rand+1)) >> 32 のスケーリングで0〜Rand（上限含む）。
-// 原作はSRand未呼び出しでDxLib側の初期シードは不明なため、シードには現在時刻を使う。
+// 原作はSRand未呼び出しだが、DxLib初期化時にsrandMT(GetNowCount())で初期化される。
 static unsigned int mtState[624];
 static int mtIndex = 624;
 static void mtTwist(){
