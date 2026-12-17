@@ -189,7 +189,7 @@ function startWasmGame() {
         
         const pad = getPadState();
         const fps = KEY['Space'] ? 60 : 30; // 原作: 30fps、スペース押し続けで2倍速
-        const frameTime = 1000 / fps;
+        const frameTime = Math.trunc(1000 / fps); // 原作wait2: 1000/xx[0]の整数除算で33ms/16ms
         if (lastT) accT += Math.min(now - lastT, frameTime * 3); // 処理落ち時の追いつき上限
         lastT = now;
         if (accT < frameTime) return;
@@ -461,6 +461,6 @@ function startWasmGame() {
 </script>
 
 <!-- 【最重要】必ず最後に game.js を読み込む -->
-<script src="game.js?v=20261217"></script>
+<script src="game.js?v=20261217c"></script>
 </body>
 </html>
