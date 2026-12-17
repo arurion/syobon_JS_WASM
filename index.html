@@ -51,6 +51,7 @@ function ot(n) { const k = OTO[n]; if (!k||!SND[k]) return; try { const a = SND[
 function bgmchange(n) { if (currentBGMAudio) { currentBGMAudio.pause(); currentBGMAudio.currentTime=0; } currentBGMKey = OTO[n] || null; currentBGMAudio = currentBGMKey && SND[currentBGMKey] ? SND[currentBGMKey] : null; OTO[0] = OTO[n]; }
 function playBGM() { if (!currentBGMAudio) return; currentBGMAudio.loop=true; currentBGMAudio.volume=(currentBGMKey==='bgm103')?0.4:1.0; currentBGMAudio.play().catch(()=>{}); } // 原作loadg.cpp: oto[103](spelunk)のみ40%
 function stopSound(n) { const k = OTO[n]; if(!k||!SND[k]) return; SND[k].pause(); SND[k].currentTime=0; }
+window.__syobonSePlaying = function(n) { const k = OTO[n]; const a = k && SND[k]; return !!(a && !a.paused && !a.ended); }; // DxLib CheckSoundMem用
 
 const grapDef = {}; function G(id, type, imgKey, sx, sy, sw, sh) { if(!grapDef[id]) grapDef[id]={}; grapDef[id][type]={imgKey,sx,sy,sw,sh}; }
 function setupGrap() {
@@ -461,6 +462,6 @@ function startWasmGame() {
 </script>
 
 <!-- 【最重要】必ず最後に game.js を読み込む -->
-<script src="game.js?v=20261217d"></script>
+<script src="game.js?v=20261218a"></script>
 </body>
 </html>
