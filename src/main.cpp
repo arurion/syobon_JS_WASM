@@ -110,6 +110,7 @@ int maint;
 void wait(int interval);
 void wait2(long stime, long etime,int FLAME_TIME);
 int rand(int Rand);
+static void srandMT(unsigned int seed);
 void end();
 
 // --- ここに音声のプロトタイプ宣言を追加 ---
@@ -345,7 +346,7 @@ void setup_image_sizes() {
 // ブラウザ起動時に1回だけ呼ばれる初期化
 EMSCRIPTEN_KEEPALIVE
 void init_game() {
-    srand((unsigned int)time(NULL));
+    srandMT((unsigned int)time(NULL));
     main = 100;
     maintm = 0;
     nokori = 2;
@@ -2587,11 +2588,43 @@ int CheckSoundMem(int sound_id) {
 /*static*/ void wait(int interval){}
 /*static*/ void wait2(long stime, long etime,int FLAME_TIME){}
 
-//乱数作成（標準ライブラリのrandに変更）
+//乱数作成（DxLib GetRand再現）
+// MT19937、srandMT方式の初期化（69069 LCGの上位16bitを2回分、直後に1回twist）、
+// 値は剰余ではなく (乱数32bit * (Rand+1)) >> 32 のスケーリングで0〜Rand（上限含む）。
+// 原作はSRand未呼び出しでDxLib側の初期シードは不明なため、シードには現在時刻を使う。
+static unsigned int mtState[624];
+static int mtIndex = 624;
+static void mtTwist(){
+    for (int k = 0; k < 624; k++){
+        unsigned int y = (mtState[k] & 0x80000000u) | (mtState[(k + 1) % 624] & 0x7fffffffu);
+        mtState[k] = mtState[(k + 397) % 624] ^ (y >> 1) ^ ((y & 1) ? 0x9908b0dfu : 0u);
+    }
+    mtIndex = 0;
+}
+static void srandMT(unsigned int seed){
+    unsigned int step = seed;
+    for (int i = 0; i < 624; i++){
+        mtState[i] = step & 0xffff0000u;
+        step = step * 69069u + 1u;
+        mtState[i] |= (step & 0xffff0000u) >> 16;
+        step = step * 69069u + 1u;
+    }
+    mtIndex = 624;
+    mtTwist();
+}
+static unsigned int mtNext(){
+    if (mtIndex >= 624) mtTwist();
+    unsigned int y = mtState[mtIndex++];
+    y ^= y >> 11;
+    y ^= (y << 7) & 0x9d2c5680u;
+    y ^= (y << 15) & 0xefc60000u;
+    y ^= y >> 18;
+    return y;
+}
 /*static*/ int rand(int Rand){
-    // 原作はDxLibのGetRand(Rand)で、0〜Rand（上限含む）を返す
+    unsigned int value = mtNext(); // Rand<=0でも1ワード消費する（DxLib仕様）
     if (Rand <= 0) return 0;
-    return ::rand() % (Rand + 1);
+    return (int)(((unsigned long long)value * (unsigned int)(Rand + 1)) >> 32);
 }
 
 //終了
