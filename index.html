@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>しょぼんのアクション(WASM+JS版)</title>
-<script src="coi-serviceworker.js"></script>
+<!-- coi-serviceworkerはpthread/SharedArrayBuffer未使用のため不要 -->
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
 body{background:#000;display:flex;justify-content:center;align-items:center;height:100vh;overflow:hidden;}
@@ -47,9 +47,9 @@ function applyChroma(img) {
 }
 
 let currentBGMKey = null; let currentBGMAudio = null;
-function ot(n) { const k = OTO[n]; if (!k||!SND[k]) return; try { const a = SND[k]; a.volume=0.6; a.currentTime=0; a.play().catch(()=>{}); } catch(e) {} }
+function ot(n) { const k = OTO[n]; if (!k||!SND[k]) return; try { const a = SND[k]; a.volume=1.0; a.currentTime=0; a.play().catch(()=>{}); } catch(e) {} }
 function bgmchange(n) { if (currentBGMAudio) { currentBGMAudio.pause(); currentBGMAudio.currentTime=0; } currentBGMKey = OTO[n] || null; currentBGMAudio = currentBGMKey && SND[currentBGMKey] ? SND[currentBGMKey] : null; OTO[0] = OTO[n]; }
-function playBGM() { if (!currentBGMAudio) return; currentBGMAudio.loop=true; currentBGMAudio.volume=0.45; currentBGMAudio.play().catch(()=>{}); }
+function playBGM() { if (!currentBGMAudio) return; currentBGMAudio.loop=true; currentBGMAudio.volume=(currentBGMKey==='bgm103')?0.4:1.0; currentBGMAudio.play().catch(()=>{}); } // 原作loadg.cpp: oto[103](spelunk)のみ40%
 function stopSound(n) { const k = OTO[n]; if(!k||!SND[k]) return; SND[k].pause(); SND[k].currentTime=0; }
 
 const grapDef = {}; function G(id, type, imgKey, sx, sy, sw, sh) { if(!grapDef[id]) grapDef[id]={}; grapDef[id][type]={imgKey,sx,sy,sw,sh}; }
@@ -66,8 +66,8 @@ function setupGrap() {
 let drawColor = 'rgb(0,0,0)'; let mirror = 0;
 function setcolor(r,g,b){ drawColor=`rgb(${r},${g},${b})`; }
 function setc0(){ drawColor='rgb(0,0,0)'; } function setc1(){ drawColor='rgb(255,255,255)'; }
-function fillrect(x,y,w,h){ if(w<=0||h<=0)return; ctx.fillStyle=drawColor; ctx.fillRect(x,y,w,h); }
-function drawrect(x,y,w,h){ if(w<=0||h<=0)return; ctx.strokeStyle=drawColor; ctx.lineWidth=1; ctx.strokeRect(x+.5,y+.5,w-1,h-1); }
+function fillrect(x,y,w,h){ if(w<0||h<0)return; ctx.fillStyle=drawColor; ctx.fillRect(x,y,w+1,h+1); } // DxLib DrawBoxは両端含み
+function drawrect(x,y,w,h){ if(w<0||h<0)return; ctx.strokeStyle=drawColor; ctx.lineWidth=1; ctx.strokeRect(x+.5,y+.5,w,h); } // DxLib DrawBoxは両端含み
 function drawline(x1,y1,x2,y2){ ctx.strokeStyle=drawColor; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); }
 function fillarc(x,y,rx,ry){ ctx.fillStyle=drawColor; ctx.beginPath(); ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2); ctx.fill(); }
 function drawarc(x,y,rx,ry){ ctx.strokeStyle=drawColor; ctx.lineWidth=1; ctx.beginPath(); ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2); ctx.stroke(); }
@@ -177,21 +177,23 @@ function startWasmGame() {
         get_sr_max: Module.cwrap('get_sr_max', 'number',[]), get_sr_sra: Module.cwrap('get_sr_sra', 'number',[]), get_sr_srb: Module.cwrap('get_sr_srb', 'number',[]),
         get_sr_src: Module.cwrap('get_sr_src', 'number',[]), get_sr_srsp: Module.cwrap('get_sr_srsp', 'number',[]),
 
-        get_play_bgm: Module.cwrap('get_play_bgm', 'number',[]), get_play_se: Module.cwrap('get_play_se', 'number',[]), get_stop_bgm: Module.cwrap('get_stop_bgm', 'number',[]),
+        get_play_bgm: Module.cwrap('get_play_bgm', 'number',[]), get_play_se: Module.cwrap('get_play_se', 'number',[]), get_stop_bgm: Module.cwrap('get_stop_bgm', 'number',[]), get_stop_se: Module.cwrap('get_stop_se', 'number',[]),
         get_xx: Module.cwrap('get_xx', 'number',[]), get_mainmsgtype: Module.cwrap('get_mainmsgtype', 'number',[])
     };
 
     CF.init_game();
-    let lastT = 0, walkAnimCounter = 0; 
+    let lastT = 0, walkAnimCounter = 0, accT = 0; 
 
     function gameLoop(now) {
         requestAnimationFrame(gameLoop);
         
         const pad = getPadState();
-        const fps = KEY['Space'] ? 60 : 30; // スペースキー押下時のみ早送り
-
-        if(now - lastT < (1000/fps) - 2) return;
+        const fps = KEY['Space'] ? 60 : 30; // 原作: 30fps、スペース押し続けで2倍速
+        const frameTime = 1000 / fps;
+        if (lastT) accT += Math.min(now - lastT, frameTime * 3); // 処理落ち時の追いつき上限
         lastT = now;
+        if (accT < frameTime) return;
+        accT -= frameTime;
 
         // C++ソースの入力判定に基づいたマッピング
         CF.set_key_state(
@@ -212,7 +214,8 @@ function startWasmGame() {
         CF.update_frame();
 
         if(CF.get_stop_bgm()) stopSound(0);
-        let se = CF.get_play_se(); if(se !== -1) ot(se);
+        let stopSe; while((stopSe = CF.get_stop_se()) !== -1) stopSound(stopSe);
+        let se; while((se = CF.get_play_se()) !== -1) ot(se);
         let bgm = CF.get_play_bgm(); if(bgm !== -1) { bgmchange(bgm); playBGM(); }
 
         ctx.clearRect(0,0,W,H);
@@ -420,7 +423,7 @@ function startWasmGame() {
                 [25,'Ｋ先輩'],[26,'動画キャプチャ・編集・エンコード'],
                 [27,'willowlet '],[28,'プログラム・描画・ネタ・動画編集'],
                 [29,'ちく'],[30,'WASM+JS移植'], // かってにスタッフロール追加
-                [31,'Gemini'],[32,'プレイしていただき　ありがとうございました～']
+                [31,'Gemini　Muse'],[32,'プレイしていただき　ありがとうございました～']
             ];
             ctx.font = `bold 20px "ＭＳ ゴシック", "MS Gothic", monospace`;
             for(const [xi, text] of txts){

@@ -41,3 +41,23 @@ Original author: tiku（ちく）
 원작 저작자: 치쿠（ちく）  
 
 
+
+## 出典と改変範囲 / Source and modifications
+
+原作者：ちく（tiku）。原作配布ページのアーカイブ経由で原作ソース（`Main.cpp` / `loadg.cpp`、ver0.80期）を参照しました。原作readmeの条件「ご自由に改造なさって下さい。ただ、そのままのソースを配布するのはご遠慮下さい」に従い、原作ソース自体はこのリポジトリに同梱していません。
+
+改変範囲: DxLib依存部分（描画・入力・音声）をCanvas/WebAudioとgetter経由のJS描画に置換、メッセージ待機の非同期化、ゲームパッド対応、エンドロールへの移植クレジット追加。ゲームロジック・ステージデータ・セリフは原作に準拠しています（「Prece Enter Key」等の原作表記もそのままです）。
+
+Original author: tiku（ちく）. The original source was referenced via an archive of the original distribution page. Per the original readme ("feel free to modify; please refrain from redistributing the source as-is"), the original source itself is not included in this repository. Modifications: DxLib parts (rendering/input/audio) replaced with Canvas/WebAudio and JS-side rendering via getters, asynchronous message waiting, gamepad support, and port credits in the ending roll.
+
+## ビルド / Build
+
+Emscriptenが必要です（`emcc`ではなく`em++`でリンクします）。
+
+```sh
+./build.sh
+# または CMake:
+emcmake cmake -B build && cmake --build build
+```
+
+`game.js` / `game.wasm` は生成物です。現在の同梱物は Emscripten 7.0.5 で生成しました。
